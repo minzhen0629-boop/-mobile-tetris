@@ -3,9 +3,123 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>모바일 테트리스</title>
-    <link rel="stylesheet" href="style.css">
-</head>
+    <title>단일 파일 테트리스</title>
+    
+    <style>
+        /* 1. 전체 레이아웃 및 배경 */
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+            background-color: #2c3e50; /* 어두운 배경 */
+            font-family: Arial, sans-serif;
+            user-select: none;
+            touch-action: manipulation; /* 모바일 반응성 향상 */
+        }
+        
+        #game-container {
+            text-align: center;
+            background-color: #34495e;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+            color: white;
+            width: 90%;
+            max-width: 400px; /* 모바일 크기에 최적화 */
+        }
+        
+        /* 2. 게임 보드 (Grid 레이아웃) */
+        #board {
+            display: grid;
+            grid-template-rows: repeat(20, 1fr);
+            grid-template-columns: repeat(10, 1fr);
+            gap: 1px;
+            border: 3px solid #7f8c8d;
+            background-color: #000;
+            margin: 20px auto;
+            width: 100%;
+            aspect-ratio: 10 / 20; /* 10:20 비율 유지 */
+        }
+        
+        /* 각 블록 셀의 기본 스타일 */
+        .cell {
+            background-color: #1a1a1a;
+            border: 1px solid #333;
+        }
+        
+        /* 3. 테트로미노 색상 클래스 */
+        .I { background-color: #3498db; border: 1px solid #2980b9;} 
+        .O { background-color: #f1c40f; border: 1px solid #d35400;} 
+        .T { background-color: #9b59b6; border: 1px solid #8e44ad;} 
+        .J { background-color: #2980b9; border: 1px solid #34495e;} 
+        .L { background-color: #e67e22; border: 1px solid #d35400;} 
+        .S { background-color: #2ecc71; border: 1px solid #27ae60;} 
+        .Z { background-color: #e74c3c; border: 1px solid #c0392b;} 
+
+        /* 4. 모바일 조작 버튼 */
+        #controls {
+            display: grid;
+            /* 버튼 배치를 위한 Grid Area 정의 */
+            grid-template-areas: 
+                ". rotate ."
+                "left down right";
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        #controls button {
+            padding: 15px 0;
+            font-size: 1.2em;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            background-color: #1abc9c;
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 3px 0 #16a085;
+        }
+        
+        #controls button:active {
+            box-shadow: none;
+            transform: translateY(3px);
+        }
+
+        #rotate { grid-area: rotate; }
+        #left { grid-area: left; }
+        #right { grid-area: right; }
+        #down { grid-area: down; }
+        
+        #start-button {
+            padding: 15px;
+            margin-top: 15px;
+            width: 100%;
+            font-size: 1.3em;
+            background-color: #e74c3c;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        
+        /* 게임 오버 메시지 */
+        .game-over-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.9);
+            padding: 30px;
+            border-radius: 10px;
+            color: white;
+            z-index: 100;
+            font-size: 1.8em;
+            border: 3px solid #e74c3c;
+        }
+    </style>
+    </head>
 <body>
     <div id="game-container">
         <h1>테트리스</h1>
@@ -24,6 +138,286 @@
         <button id="start-button">게임 시작</button>
     </div>
 
-    <script src="script.js"></script>
-</body>
+    <script>
+        const BOARD_WIDTH = 10;
+        const BOARD_HEIGHT = 20;
+        const board = []; 
+        let score = 0;
+        let currentBlock; 
+        let gameInterval; 
+        
+        // 테트로미노(Tetromino) 모양 정의 (7가지 블록)
+        const BLOCKS = [
+            { shape: [[1, 1, 1, 1]], name: 'I', color: 'I' },
+            { shape: [[1, 1], [1, 1]], name: 'O', color: 'O' },
+            { shape: [[0, 1, 0], [1, 1, 1]], name: 'T', color: 'T' },
+            { shape: [[1, 0, 0], [1, 1, 1]], name: 'J', color: 'J' },
+            { shape: [[0, 0, 1], [1, 1, 1]], name: 'L', color: 'L' },
+            { shape: [[0, 1, 1], [1, 1, 0]], name: 'S', color: 'S' },
+            { shape: [[1, 1, 0], [0, 1, 1]], name: 'Z', color: 'Z' }
+        ];
+
+        // HTML 요소 참조
+        const boardElement = document.getElementById('board');
+        const scoreElement = document.getElementById('score');
+        const startButton = document.getElementById('start-button');
+        
+        // 1. 보드 초기화 및 HTML 셀 생성
+        function initializeBoard() {
+            board.length = 0;
+            boardElement.innerHTML = ''; 
+            
+            for (let r = 0; r < BOARD_HEIGHT; r++) {
+                board[r] = []; 
+                for (let c = 0; c < BOARD_WIDTH; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    boardElement.appendChild(cell);
+                    board[r][c] = 0; // 0은 빈 공간
+                }
+            }
+            score = 0;
+            scoreElement.textContent = score;
+        }
+
+        // 2. 블록을 현재 위치에 그립니다.
+        function drawBlock() {
+            const { shape, color, row: startRow, col: startCol } = currentBlock;
+            
+            for (let r = 0; r < shape.length; r++) {
+                for (let c = 0; c < shape[r].length; c++) {
+                    if (shape[r][c]) {
+                        const targetRow = startRow + r;
+                        const targetCol = startCol + c;
+                        
+                        const cellElement = document.querySelector(`[data-row="${targetRow}"][data-col="${targetCol}"]`);
+                        
+                        if (cellElement) {
+                            cellElement.classList.add(color);
+                        }
+                    }
+                }
+            }
+        }
+        
+        // 3. 블록을 화면에서 지웁니다.
+        function eraseBlock() {
+            const { shape, color, row: startRow, col: startCol } = currentBlock;
+
+            for (let r = 0; r < shape.length; r++) {
+                for (let c = 0; c < shape[r].length; c++) {
+                    if (shape[r][c]) {
+                        const targetRow = startRow + r;
+                        const targetCol = startCol + c;
+                        
+                        const cellElement = document.querySelector(`[data-row="${targetRow}"][data-col="${targetCol}"]`);
+                        
+                        if (cellElement) {
+                            cellElement.classList.remove(color);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. 충돌 감지 로직 (이동/회전이 가능한지 확인)
+        function isValidMove(newRow, newCol, newShape) {
+            for (let r = 0; r < newShape.length; r++) {
+                for (let c = 0; c < newShape[r].length; c++) {
+                    if (newShape[r][c]) {
+                        const targetRow = newRow + r;
+                        const targetCol = newCol + c;
+                        
+                        // 1. 바닥이나 측면 경계 확인
+                        if (targetCol < 0 || targetCol >= BOARD_WIDTH || targetRow >= BOARD_HEIGHT) {
+                            return false;
+                        }
+
+                        // 2. 다른 고정된 블록과의 충돌 확인
+                        if (targetRow >= 0 && board[targetRow] && board[targetRow][targetCol] !== 0) {
+                            return false; 
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        // 5. 블록 이동 처리
+        function move(direction) {
+            eraseBlock();
+            let newCol = currentBlock.col;
+            let newRow = currentBlock.row;
+
+            if (direction === 'left') newCol--;
+            else if (direction === 'right') newCol++;
+            else if (direction === 'down') newRow++;
+            
+            if (isValidMove(newRow, newCol, currentBlock.shape)) {
+                currentBlock.col = newCol;
+                currentBlock.row = newRow;
+            } 
+            // 아래로 이동 실패 시 고정은 gameLoop에서 처리
+            drawBlock();
+        }
+
+        // 6. 블록 회전 처리
+        function rotate() {
+            eraseBlock();
+            const originalShape = currentBlock.shape;
+            const rows = originalShape.length;
+            const cols = originalShape[0].length;
+            
+            // 시계 방향 90도 회전
+            const newShape = [];
+            for (let c = 0; c < cols; c++) {
+                newShape[c] = [];
+                for (let r = 0; r < rows; r++) {
+                    newShape[c][r] = originalShape[rows - 1 - r][c];
+                }
+            }
+
+            if (isValidMove(currentBlock.row, currentBlock.col, newShape)) {
+                currentBlock.shape = newShape;
+            }
+            drawBlock();
+        }
+        
+        // 7. 블록을 고정하고 보드 배열에 기록
+        function lockBlock() {
+            const { shape, name, row: startRow, col: startCol } = currentBlock;
+
+            for (let r = 0; r < shape.length; r++) {
+                for (let c = 0; c < shape[r].length; c++) {
+                    if (shape[r][c]) {
+                        const targetRow = startRow + r;
+                        const targetCol = startCol + c;
+                        
+                        if (board[targetRow]) {
+                            board[targetRow][targetCol] = name; // 블록 이름(색상)으로 기록
+                        }
+                    }
+                }
+            }
+            checkRows(); 
+        }
+
+        // 8. 줄 제거 및 점수 계산
+        function checkRows() {
+            let rowsCleared = 0;
+            
+            for (let r = BOARD_HEIGHT - 1; r >= 0; r--) {
+                // 현재 행의 모든 셀이 비어있지 않으면 (꽉 찼으면)
+                if (board[r].every(cell => cell !== 0)) {
+                    rowsCleared++;
+                    
+                    // 꽉 찬 행을 제거하고
+                    board.splice(r, 1);
+                    
+                    // 맨 위에 새로운 빈 행을 추가합니다.
+                    board.unshift(new Array(BOARD_WIDTH).fill(0));
+                    
+                    // 행을 제거했기 때문에 인덱스를 조정하여 같은 행을 다시 검사합니다.
+                    r++; 
+                }
+            }
+            
+            if (rowsCleared > 0) {
+                score += rowsCleared * 100;
+                scoreElement.textContent = score;
+                updateBoardHTML(); // HTML 보드 업데이트 (줄 제거 반영)
+            }
+        }
+        
+        // 9. 보드 상태를 HTML에 반영 (줄 제거 후)
+        function updateBoardHTML() {
+             for (let r = 0; r < BOARD_HEIGHT; r++) {
+                for (let c = 0; c < BOARD_WIDTH; c++) {
+                    const cellElement = document.querySelector(`[data-row="${r}"][data-col="${c}"]`);
+                    // 모든 색상 클래스를 제거합니다.
+                    cellElement.className = 'cell';
+                    
+                    if (board[r][c] !== 0) {
+                        // 고정된 블록의 이름(색상) 클래스를 다시 추가합니다.
+                        cellElement.classList.add(board[r][c]);
+                    }
+                }
+            }
+        }
+
+        // 10. 새로운 블록 생성
+        function spawnNewBlock() {
+            const randomBlock = BLOCKS[Math.floor(Math.random() * BLOCKS.length)];
+            
+            currentBlock = {
+                shape: randomBlock.shape,
+                name: randomBlock.name,
+                color: randomBlock.color,
+                row: 0,
+                col: Math.floor((BOARD_WIDTH - randomBlock.shape[0].length) / 2)
+            };
+
+            // 게임 오버 체크: 생성되자마자 충돌하면 종료
+            if (!isValidMove(currentBlock.row, currentBlock.col, currentBlock.shape)) {
+                clearInterval(gameInterval);
+                const msg = document.createElement('div');
+                msg.classList.add('game-over-message');
+                msg.textContent = `게임 오버! 점수: ${score}`;
+                document.body.appendChild(msg);
+                startButton.textContent = '다시 시작';
+                startButton.disabled = false;
+                return;
+            }
+            drawBlock();
+        }
+
+        // 11. 게임 루프 (블록 자동 하강)
+        function gameLoop() {
+            // 아래로 한 칸 이동 가능하면 이동
+            if (isValidMove(currentBlock.row + 1, currentBlock.col, currentBlock.shape)) {
+                move('down');
+            } else {
+                // 이동 불가능하면 고정, 새 블록 생성
+                lockBlock();
+                spawnNewBlock();
+            }
+        }
+
+        // 12. 게임 시작
+        function startGame() {
+            document.querySelectorAll('.game-over-message').forEach(el => el.remove());
+            startButton.disabled = true;
+            startButton.textContent = '게임 중...';
+            
+            clearInterval(gameInterval);
+            initializeBoard();
+            spawnNewBlock();
+            
+            // 블록 하강 속도: 600ms 마다
+            gameInterval = setInterval(gameLoop, 600); 
+        }
+        
+        // 13. 이벤트 리스너 연결 (모바일 버튼 및 키보드)
+        startButton.addEventListener('click', startGame);
+
+        // 모바일 버튼 조작
+        document.getElementById('rotate').addEventListener('click', rotate);
+        document.getElementById('left').addEventListener('click', () => move('left'));
+        document.getElementById('right').addEventListener('click', () => move('right'));
+        document.getElementById('down').addEventListener('click', () => move('down'));
+        
+        // PC 키보드 조작 (선택 사항)
+        document.addEventListener('keydown', (e) => {
+            if (startButton.disabled) {
+                if (e.key === 'ArrowLeft') move('left');
+                else if (e.key === 'ArrowRight') move('right');
+                else if (e.key === 'ArrowDown') move('down');
+                else if (e.key === 'ArrowUp' || e.key === ' ') rotate(); // 위쪽/스페이스바 회전
+            }
+        });
+
+    </script>
+    </body>
 </html>
